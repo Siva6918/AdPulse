@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: adpulse-postgres
+    environment:
+      POSTGRES_USER: adpulse
+      POSTGRES_PASSWORD: adpulse_secret
+      POSTGRES_DB: adpulse
+    ports:
+      - "5432:5432"
+    volumes:
+      - adpulse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adpulse -d adpulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: adpulse-backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://adpulse:adpulse_secret@postgres:5432/adpulse
+      INGEST_INTERVAL_SECONDS: 300
+      MOCK_ADS_BASE_URL: http://localhost:8000/mock-ads
+      CORS_ORIGINS: http://localhost:4200,http://localhost:8080
+      DEMO_API_KEY_ACME: adpulse_acme_demo_key_2026
+      DEMO_API_KEY_NOVA: adpulse_nova_demo_key_2026
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: adpulse-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - backend
+
+volumes:
+  adpulse_pgdata:
